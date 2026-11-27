@@ -249,7 +249,7 @@ const slist=async(p,sh)=>{try{const r=await tmo(window.storage.list(p,!!sh));ret
 /* ---------- estado ---------- */
 const DEF={whats:'',pixKey:'',pixName:'Bazar Sunrise',pixCity:'Sao Paulo',holdMin:30,orderMin:45,paidHours:24,bf:true,bfFim:'',freteGratisQtd:3,freteGratisMin:0,pin:'1234'};
 const S={view:'shop',cat:'Todos',size:'Todos',sort:'rel',sel:{},bag:[],holds:{},sid:null,cfg:{...DEF},admin:false,tab:'pedidos',ofilter:'pend',orders:[],
- form:{nome:'',whats:'',cep:'',rua:'',num:'',comp:'',bairro:'',cidade:'',uf:''},fretes:[],freteSel:null,order:null,lastOrder:null,stock:'',demo:false,edit:null};
+ form:{nome:'',whats:'',cep:'',rua:'',num:'',comp:'',bairro:'',cidade:'',uf:''},fretes:[],freteSel:null,order:null,lastOrder:null,stock:'',demo:false,edit:null,leads:null,lfilter:'open'};
 const CATS=['Todos','Biquínis','Maiôs','Saídas e vestidos','Conjuntos','Kids'];
 const SIZES=['Todos','P','M','G','GG','EG','Único','Numérico'];
 const $=s=>document.querySelector(s);
@@ -371,7 +371,7 @@ async function createOrder(){
  await sset('holds',h,true);await sset('order:'+id,order,true);
  for(let n=0;n<3;n++){const ix=(await sget('orderidx',true))||[];if(ix.includes(id))break;ix.push(id);await sset('orderidx',ix,true);await new Promise(r=>setTimeout(r,120))}
  S.holds=await readHolds();S.order=order;S.lastOrder=id;await sset('lastOrder',id,false);
- S.bag=[];await sset('bag',S.bag,false);S.view='pix';render()
+ S.bag=[];await sset('bag',S.bag,false);await markLead('converted');S.view='pix';render()
 }
 async function loadOrder(id){const o=await sget('order:'+id,true);return o}
 const pending=o=>o.status==='aguardando'||o.status==='pago_informado';
@@ -454,6 +454,70 @@ function editView(){
  <label style="display:flex;gap:8px;align-items:center;margin-top:14px"><input type="checkbox" id="e_hidden" ${p.hidden?'checked':''}> Ocultar do catálogo (não aparece para as clientes)</label>
  <button class="btn" data-a="savep">Salvar peça</button>
  ${e.id!=null&&e.id>=1000?'<button class="btn red" data-a="delp">Excluir peça</button>':''}</div>`
+}
+
+
+/* ---------- contador de acessos ---------- */
+const dayKey=d=>new Date(d).toLocaleDateString('sv-SE',{timeZone:'America/Sao_Paulo'});
+async function bump(key){try{await fetch(FIREBASE_URL.replace(/\/$/,'')+'/kv/'+encodeURIComponent(key)+'.json',{method:'PUT',body:JSON.stringify({'.sv':{increment:1}})})}catch(e){}}
+async function trackVisit(){
+ if(!FIREBASE_URL||S.demo||lget('nocount')==='1'||S.admin)return;
+ const d=dayKey(Date.now());
+ bump('stat_v_'+d);
+ if(lget('vday')!==d){lset('vday',d);bump('stat_u_'+d)}
+}
+async function loadStats(){
+ const days=[];for(let i=0;i<14;i++)days.push(dayKey(Date.now()-i*86400000));
+ const r=await Promise.all(days.flatMap(k=>[sget('stat_v_'+k,true),sget('stat_u_'+k,true)]));
+ S.stats=days.map((k,i)=>({k,v:Number(r[2*i])||0,u:Number(r[2*i+1])||0}))
+}
+function statsView(){
+ const st=S.stats;if(!st)return'<p style="color:var(--mute)">Carregando...</p>';
+ const sum=(a,f)=>a.reduce((x,y)=>x+y[f],0);
+ const card=(t,a)=>`<div class="ord" style="flex:1;min-width:140px;margin:0"><small style="color:var(--mute)">${t}</small><div style="font-size:26px;font-weight:800;margin-top:2px">${sum(a,'v')}</div><div style="font-size:12.5px;color:var(--mute)">acessos · ${sum(a,'u')} visitantes</div></div>`;
+ const fmt=k=>k.slice(8,10)+'/'+k.slice(5,7);
+ return `<div style="display:flex;gap:10px;flex-wrap:wrap">${card('Hoje',st.slice(0,1))}${card('Ontem',st.slice(1,2))}${card('Últimos 7 dias',st.slice(0,7))}${card('Últimos 14 dias',st)}</div>
+ <table class="tbl" style="margin-top:14px"><tr><th>Dia</th><th>Acessos</th><th>Visitantes</th></tr>${st.map(x=>`<tr><td>${fmt(x.k)}</td><td>${x.v}</td><td>${x.u}</td></tr>`).join('')}</table>
+ <p class="regra">Acesso = cada vez que o catálogo é aberto. Visitante = cada aparelho, contado uma vez por dia. A contagem começou quando este arquivo foi publicado, e seus próprios acessos como loja não entram neste aparelho.</p>
+ <button class="btn sec" data-a="statsr">Atualizar</button>`
+}
+
+
+/* ---------- carrinhos abandonados ---------- */
+let leadT;
+function leadDebounce(){clearTimeout(leadT);leadT=setTimeout(saveLead,1500)}
+async function saveLead(){
+ const f=S.form;if(S.demo||!S.bag.length||!f.nome.trim()||f.whats.replace(/\D/g,'').length<10)return;
+ const lead={sid:S.sid,nome:f.nome.trim(),whats:f.whats.trim(),at:Date.now(),status:'open',
+  items:S.bag.map(b=>({pid:b.pid,size:b.size,nome:P(b.pid).nome,preco:P(b.pid).por}))};
+ await sset('lead:'+S.sid,lead,true);
+ for(let n=0;n<3;n++){const ix=(await sget('leadidx',true))||[];if(ix.includes(S.sid))break;ix.push(S.sid);await sset('leadidx',ix,true);await new Promise(r=>setTimeout(r,120))}
+}
+async function markLead(status,sid){
+ sid=sid||S.sid;const l=await sget('lead:'+sid,true);if(!l)return;l.status=status;l.upd=Date.now();await sset('lead:'+sid,l,true)
+}
+async function loadLeads(){
+ const ix=(await sget('leadidx',true))||[];
+ const ls=(await Promise.all(ix.map(s=>sget('lead:'+s,true)))).filter(Boolean);
+ S.leads=ls.sort((a,b)=>b.at-a.at)
+}
+const ago=ms=>{const m=Math.floor(ms/60000);if(m<60)return m+' min';const h=Math.floor(m/60);if(h<24)return h+' h';return Math.floor(h/24)+' d'};
+function leadAvail(l){return l.items.map(i=>{const h=S.holds[vkey(i.pid,i.size)];return !h||(h.s!=='sold'&&h.sid===l.sid)||(h.s==='hold'&&h.sid===l.sid)?true:false})}
+function leadsView(){
+ const ls=S.leads;if(!ls)return'<p style="color:var(--mute)">Carregando...</p>';
+ const show=ls.filter(l=>l.status!=='converted'&&(S.lfilter==='all'||l.status==='open'));
+ const open=ls.filter(l=>l.status==='open').length;
+ return `<div class="tabs"><button class="pill ${S.lfilter==='open'?'on':''}" data-a="lf" data-v="open">A contatar (${open})</button><button class="pill ${S.lfilter==='all'?'on':''}" data-a="lf" data-v="all">Todos não pagos</button></div>`+
+ (show.length?show.map(l=>{
+  const tot=l.items.reduce((a,i)=>a+i.preco,0),av=leadAvail(l);
+  const ok=av.some(Boolean),w=l.whats.replace(/\D/g,'').replace(/^55/,'');
+  const msg='Oi, '+l.nome.split(' ')[0]+'! Aqui é do Bazar Sunrise Beachwear. Vi que você separou na sacola: '+l.items.map(i=>i.nome+' (tam. '+i.size+')').join(', ')+'. Como são peças únicas, posso guardar para você? Se quiser finalizar, o link é '+SITE;
+  return `<div class="ord"><h4><span>${esc(l.nome)} · ${brl(tot)}</span><span class="st ${l.status==='contatado'?'confirmado':'aguardando'}">${l.status==='contatado'?'Contatada':'Abandonou'}</span></h4>
+  <p style="color:var(--mute)">Há ${ago(Date.now()-l.at)} · ${esc(l.whats)}</p>
+  <p>${l.items.map((i,k)=>esc(i.nome)+' ('+esc(i.size)+') '+brl(i.preco)+(av[k]?'':' <span style="color:var(--coral)">· indisponível</span>')).join('<br>')}</p>
+  <div>${ok?`<a class="btn sm" href="https://wa.me/55${w}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" data-a="lcont" data-sid="${esc(l.sid)}">Chamar no WhatsApp</a>`:'<small style="color:var(--mute)">Todas as peças já foram vendidas ou reservadas.</small>'}
+  <button class="btn sec sm" data-a="lcont" data-sid="${esc(l.sid)}">Marcar como contatada</button></div></div>`}).join(''):'<p style="color:var(--mute);padding:14px 0">Nenhuma sacola abandonada por aqui.</p>')+
+ '<p class="regra">Aparece aqui quem informou nome e WhatsApp no fechamento da compra e não gerou o pedido. Quem saiu antes disso não deixa contato.</p>'
 }
 
 /* ---------- telas ---------- */
@@ -615,7 +679,7 @@ function checkoutView(){
  const f=S.form,inp=(id,l,ph,extra='')=>`<label>${l}</label><input class="in" id="f_${id}" data-f="${id}" value="${esc(f[id])}" placeholder="${ph}" ${extra}>`;
  return `<div class="panel"><button class="back" data-a="bag">‹ Voltar à sacola</button><h2>Entrega e pagamento</h2>
  <div class="info">Reserva termina em <b class="cd" data-until="${myHoldUntil()}">${mmss(myHoldUntil()-Date.now())}</b></div>
- ${inp('nome','Nome completo','Seu nome')}${inp('whats','WhatsApp (com DDD)','(11) 99999-9999','inputmode="tel"')}
+ ${inp('nome','Nome completo','Seu nome')}${inp('whats','WhatsApp (com DDD)','(11) 99999-9999','inputmode="tel"')}<small style="color:var(--mute)">Usamos seu WhatsApp para falar sobre este pedido, inclusive se sua sacola ficar sem finalizar.</small>
  <label>CEP (para calcular o frete)</label><input class="in" id="f_cep" data-f="cep" value="${esc(f.cep)}" placeholder="00000-000" inputmode="numeric" maxlength="9">
  <div id="addr"><div class="two"><div>${inp('rua','Rua','')}</div><div>${inp('num','Número','','inputmode="numeric"')}</div></div>
  ${inp('comp','Complemento (opcional)','Apto, bloco...')}${inp('bairro','Bairro','')}
@@ -664,7 +728,7 @@ function drawQR(){
 function adminView(){
  if(!S.admin)return`<div class="panel"><button class="back" data-a="home">‹ Catálogo</button><h2>Área da loja</h2><label>PIN de acesso</label><input class="in" id="pin" type="password" inputmode="numeric" placeholder="PIN"><button class="btn" data-a="adminEnter">Entrar</button><p style="font-size:12.5px;color:var(--mute);margin-top:10px">PIN inicial: 1234. Troque em Configurações.</p></div>`;
  if(S.edit)return editView();
- const tabs=`<div class="filters" style="padding-top:0">${[['pedidos','Pedidos'],['estoque','Estoque'],['config','Configurações']].map(t=>`<button class="pill ${S.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+ const tabs=`<div class="filters" style="padding-top:0">${[['pedidos','Pedidos'],['estoque','Estoque'],['acessos','Acessos'],['carrinhos','Carrinhos'],['config','Configurações']].map(t=>`<button class="pill ${S.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>`;
  let body='';
  if(S.tab==='pedidos'){
   const os=S.orders.filter(o=>S.ofilter==='all'||(pending(o)&&!expired(o)));
@@ -691,6 +755,8 @@ function adminView(){
    return `<div style="display:flex;gap:8px;align-items:center;margin-top:5px;font-size:13.5px"><span style="min-width:62px"><b>${esc(s)}</b> ${st==='free'?'<span style="color:var(--ok)">livre</span>':st==='sold'?'<span style="color:var(--coral)">vendida</span>':'<span style="color:#8A5A00">reservada</span>'}</span>
    ${st==='free'?`<button class="pill" data-a="stk" data-pid="${p.id}" data-size="${esc(s)}" data-v="sold">Marcar vendida</button>`:`<button class="pill" data-a="stk" data-pid="${p.id}" data-size="${esc(s)}" data-v="free">Devolver ao estoque</button>`}</div>`}).join('')}</div></div>`).join('');
  }
+ if(S.tab==='acessos')body=statsView();
+ if(S.tab==='carrinhos')body=leadsView();
  if(S.tab==='config'){
   const c=S.cfg,f=(id,l,v,h='')=>`<label>${l}</label><input class="in" id="c_${id}" value="${esc(v)}">${h?`<small style="color:var(--mute)">${h}</small>`:''}`;
   body=`${c.pixKey?'':'<div class="warn">Cadastre sua chave Pix para liberar as compras.</div>'}
@@ -736,9 +802,9 @@ const A={
  pay:()=>createOrder(),copy:d=>copyText(d.code),paid:()=>informPaid(),
  openOrder:()=>go('pix'),
  adminLogin:()=>{go('admin')},
- adminEnter:async()=>{const v=($('#pin')||{}).value;if(v===S.cfg.pin){S.admin=true;await loadOrders();render()}else toast('PIN incorreto.')},
+ adminEnter:async()=>{const v=($('#pin')||{}).value;if(v===S.cfg.pin){S.admin=true;lset('nocount','1');await loadOrders();render()}else toast('PIN incorreto.')},
  adminExit:()=>{S.admin=false;go('shop')},
- tab:async d=>{S.tab=d.v;if(d.v==='pedidos')await loadOrders();render()},of:d=>{S.ofilter=d.v;render()},
+ tab:async d=>{S.tab=d.v;if(d.v==='pedidos')await loadOrders();if(d.v==='acessos'){S.stats=null;render();await loadStats()}if(d.v==='carrinhos'){S.leads=null;render();await loadHolds();await loadLeads()}render()},lf:d=>{S.lfilter=d.v;render()},lcont:async d=>{await markLead('contatado',d.sid);await loadLeads();render()},statsr:async()=>{S.stats=null;render();await loadStats();render()},of:d=>{S.ofilter=d.v;render()},
  acc:d=>{S.acc[d.v]=!S.acc[d.v];render()},info:d=>{S.acc[d.v]=true;if(S.view!=='shop')go('shop');else render();setTimeout(()=>{const e=$('#sec_'+d.v);if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},30)},
  open:d=>openProd(+d.pid),share:d=>{window.open(waShare(P(+d.pid)),'_blank')},copylink:d=>copyLink(+d.pid),
  newp:()=>{S.edit={id:null,img:null};render()},editp:d=>{S.edit={id:+d.pid,img:null};render()},editx:()=>{S.edit=null;render()},savep:()=>saveEdit(),delp:()=>deleteExtra(),
@@ -751,6 +817,7 @@ document.addEventListener('input',e=>{
  const t=e.target;
  if(t.dataset&&t.dataset.f){if(t.dataset.f==='cep'){let v=t.value.replace(/\D/g,'').slice(0,8);t.value=v.length>5?v.slice(0,5)+'-'+v.slice(5):v;onCep(v)}else S.form[t.dataset.f]=t.dataset.f==='uf'?t.value.toUpperCase():t.value}
  if(t.id==='stk'){S.stock=t.value;render()}
+ if(S.view==='checkout'&&t.dataset&&(t.dataset.f==='nome'||t.dataset.f==='whats'))leadDebounce();
 });
 
 /* ---------- relógio e atualização ---------- */
@@ -780,6 +847,7 @@ window.addEventListener('error',e=>{const a=$('#app');if(a&&!a.innerHTML.trim())
  CAT=normCat(await sget('catalog',true));await loadCatImgs();applyCatalog();routeFromHash();
  S.bag=(await sget('bag',false))||[];
  S.bag=S.bag.filter(b=>P(b.pid)&&P(b.pid).sizes.includes(b.size));
+ trackVisit();
  await loadHolds();
  const lo=await sget('lastOrder',false);if(lo){S.lastOrder=lo;S.order=await loadOrder(lo)}
  render()
