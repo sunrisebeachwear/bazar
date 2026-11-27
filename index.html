@@ -10,11 +10,11 @@
 <meta property="og:site_name" content="Bazar Sunrise Beachwear">
 <meta property="og:title" content="Bazar Sunrise Beachwear | Moda praia com preço de bazar">
 <meta property="og:description" content="Peças únicas de moda praia com até 77% de desconto. Escolha, reserve e pague com Pix.">
-<meta property="og:url" content="https://nnyuny.github.io/BazarSB/">
-<meta property="og:image" content="https://nnyuny.github.io/BazarSB/og.jpg">
+<meta property="og:url" content="https://sunrisebeachwear.github.io/bazar/">
+<meta property="og:image" content="https://sunrisebeachwear.github.io/bazar/og.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://nnyuny.github.io/BazarSB/og.jpg">
+<meta name="twitter:image" content="https://sunrisebeachwear.github.io/bazar/og.jpg">
 <style>
 :root{--ink:#17323A;--teal:#0F6B73;--teal2:#0B545B;--gold:#A98443;--sand:#EFE6D6;--paper:#FDFCFA;--line:#E4DACA;--coral:#D9573B;--mute:#6B7B80;--ok:#2E7D5B}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -31,8 +31,8 @@ input,select{font:inherit;color:inherit}
 .bagbtn{position:relative;padding:8px 12px;border:1px solid var(--ink);border-radius:999px;font-size:14px;font-weight:600;display:flex;gap:6px;align-items:center}
 .bagbtn i{font-style:normal;background:var(--coral);color:#fff;border-radius:999px;min-width:20px;height:20px;display:grid;place-items:center;font-size:12px;padding:0 5px}
 .strip{background:var(--ink);color:#EAF3F3;font-size:12.5px;text-align:center;padding:8px 12px}
-.promo{background:linear-gradient(90deg,#C9402A,#EA6B3C);color:#fff;text-align:center;padding:12px 14px;font-weight:800;font-size:14px;letter-spacing:.07em;text-transform:uppercase;line-height:1.2;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:center}
-.promo b{background:#fff;color:#C9402A;padding:5px 12px;border-radius:999px;font-size:19px;letter-spacing:.03em;font-weight:900}
+.promo{background:linear-gradient(90deg,#C9402A,#EA6B3C);color:#fff;text-align:center;padding:11px 8px;font-weight:800;font-size:clamp(10px,2.9vw,13px);letter-spacing:.05em;text-transform:uppercase;line-height:1.2;display:flex;flex-wrap:nowrap;white-space:nowrap;gap:8px;align-items:center;justify-content:center;overflow:hidden}
+.promo b{background:#fff;color:#C9402A;padding:4px 10px;border-radius:999px;font-size:clamp(12px,3.4vw,17px);letter-spacing:.03em;font-weight:900}
 .fstrip{background:linear-gradient(90deg,#0A7653,#17AE78);color:#fff;text-align:center;padding:11px 14px;font-size:14.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;display:flex;gap:9px;align-items:center;justify-content:center;line-height:1.25}
 .fstrip svg{width:23px;height:23px;flex:none}
 .fstrip span b{font-weight:900}
@@ -143,6 +143,63 @@ label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
 .fbar i u{display:block;height:100%;background:var(--teal);border-radius:99px;transition:width .3s}
 .fbar.ok i u{background:var(--ok)}
 .wa{display:flex;align-items:center;justify-content:center;gap:8px;background:#fff;border:1px solid #25A244;color:#1B7F34;font-weight:700;padding:12px;border-radius:10px;margin-top:10px;font-size:14.5px;width:100%}
+
+/* ===== BLACK FRIDAY ===== */
+body.bf{--paper:#0C0C0E;--line:#2C2C31;--sand:#1B1B1F;--mute:#A9A9B0;--teal:#F5C84B;--gold:#E4C06A;background:#0C0C0E;color:#F4F1EA}
+body.bf .top{background:#0C0C0E;border-bottom:1px solid #F5C84B}
+body.bf .brand b{color:#F5C84B}
+body.bf .bagbtn{border-color:#F4F1EA;color:#F4F1EA}
+body.bf .intro h1{color:#fff}
+body.bf .pill{background:#17171A;color:#F4F1EA;border-color:#34343A}
+body.bf .pill.on{background:#F5C84B;color:#111;border-color:#F5C84B}
+body.bf .row2 select,body.bf .in{background:#17171A;color:#F4F1EA;border-color:#3A3A40}
+body.bf .ph{background:#1B1B1F;border-color:#2C2C31}
+body.bf .badge{background:#F5C84B;color:#111}
+body.bf .tag{background:rgba(0,0,0,.88);color:#F5C84B}
+body.bf .nm{color:#fff}
+body.bf .pr b{color:#F5C84B}
+body.bf .mk{color:#E4C06A}
+body.bf .chip{background:#17171A;border-color:#F4F1EA;color:#F4F1EA}
+body.bf .chip.on{background:#F5C84B;color:#111;border-color:#F5C84B}
+body.bf .chip.mine{border-color:#5FD39C;color:#5FD39C}
+body.bf .chip.held,body.bf .chip.sold{border-color:#2C2C31;color:#6C6C73}
+body.bf .add,body.bf .btn{background:#F5C84B;color:#111}
+body.bf .add:hover{background:#E4B63A}
+body.bf .add[disabled],body.bf .btn[disabled]{background:#2C2C31;color:#7B7B82}
+body.bf .add.ghost{background:transparent;color:#5FD39C;border:1px solid #5FD39C}
+body.bf .btn.sec{background:transparent;color:#F4F1EA;border:1px solid #F4F1EA}
+body.bf .btn.red{background:transparent;color:#FF8A70;border-color:#FF8A70}
+body.bf .fab{background:linear-gradient(transparent,#0C0C0E 35%)}
+body.bf .fab button{background:#F5C84B;color:#111;box-shadow:0 6px 22px rgba(245,200,75,.28)}
+body.bf .back,body.bf .lnk{color:#F5C84B}
+body.bf .li img{border-color:#2C2C31}
+body.bf .opt{background:#17171A;border-color:#2C2C31}
+body.bf .opt.on{border-color:#F5C84B;box-shadow:0 0 0 2px rgba(245,200,75,.25)}
+body.bf .info,body.bf .fbar{background:#1B1B1F;color:#F4F1EA}
+body.bf .fbar i{background:#0C0C0E}
+body.bf .fbar i u{background:#F5C84B}
+body.bf .fbar.ok{background:#12301F;color:#8FE3B5}
+body.bf .fbar.ok i u{background:#5FD39C}
+body.bf .sum.tot{border-top-color:#F4F1EA}
+body.bf .acc>div{color:#CFCFD4}
+body.bf .tbl th,body.bf .tbl td{border-color:#2C2C31}
+body.bf .tbl th,body.bf .tbl td:first-child{background:#1B1B1F}
+body.bf .ord,body.bf .code{background:#17171A;border-color:#2C2C31;color:#F4F1EA}
+body.bf .banner{background:#1B1B1F;border-color:#2C2C31}
+body.bf .banner b{color:#F5C84B}
+body.bf .mini span{color:#F5C84B}
+body.bf #toast{background:#F5C84B;color:#111}
+body.bf .gone .ph::after{background:rgba(12,12,14,.45);color:#fff}
+body.bf .promo{background:#000;border-bottom:1px solid #F5C84B;color:#F5C84B;letter-spacing:.14em;font-size:clamp(13px,4.2vw,19px);font-weight:900;padding:12px 8px}
+body.bf .promo b{background:#F5C84B;color:#000;letter-spacing:.04em;font-size:clamp(12px,3.4vw,17px)}
+body.bf .fstrip{background:#15151A;color:#F5C84B;border-bottom:1px solid #2C2C31}
+body.bf .fstrip svg{stroke:#F5C84B}
+body.bf .fstrip.ok{background:#12301F;color:#8FE3B5}
+.bfcd{display:none}
+body.bf .bfcd{display:block;background:#F5C84B;color:#000;text-align:center;font-weight:800;font-size:13px;letter-spacing:.08em;text-transform:uppercase;padding:7px 10px}
+.bfhero{display:none;font-size:12px;letter-spacing:.3em;color:#F5C84B;font-weight:800;margin-bottom:6px}
+body.bf .bfhero{display:block}
+
 .banner{background:var(--sand);border-bottom:1px solid var(--line);padding:9px 14px;font-size:13.5px;text-align:center;cursor:pointer}
 .banner b{color:var(--teal)}
 </style>
@@ -190,7 +247,7 @@ const sdel=async(k,sh)=>{try{await tmo(window.storage.delete(k,!!sh))}catch(e){}
 const slist=async(p,sh)=>{try{const r=await tmo(window.storage.list(p,!!sh));return (r&&r.keys)||[]}catch(e){return[]}};
 
 /* ---------- estado ---------- */
-const DEF={whats:'',pixKey:'',pixName:'Bazar Sunrise',pixCity:'Sao Paulo',holdMin:30,orderMin:45,paidHours:24,freteGratisQtd:3,freteGratisMin:0,pin:'1234'};
+const DEF={whats:'',pixKey:'',pixName:'Bazar Sunrise',pixCity:'Sao Paulo',holdMin:30,orderMin:45,paidHours:24,bf:true,bfFim:'',freteGratisQtd:3,freteGratisMin:0,pin:'1234'};
 const S={view:'shop',cat:'Todos',size:'Todos',sort:'rel',sel:{},bag:[],holds:{},sid:null,cfg:{...DEF},admin:false,tab:'pedidos',ofilter:'pend',orders:[],
  form:{nome:'',whats:'',cep:'',rua:'',num:'',comp:'',bairro:'',cidade:'',uf:''},fretes:[],freteSel:null,order:null,lastOrder:null,stock:'',demo:false,edit:null};
 const CATS=['Todos','Biquínis','Maiôs','Saídas e vestidos','Conjuntos','Kids'];
@@ -344,7 +401,7 @@ async function loadOrders(){const ix=(await sget('orderidx',true))||[];const os=
 async function saveCfg(){
  const g=id=>$('#c_'+id).value;
  const c={whats:g('whats').replace(/\D/g,''),pixKey:g('pixKey').trim(),pixName:g('pixName').trim()||'Bazar Sunrise',pixCity:g('pixCity').trim()||'Sao Paulo',
-  holdMin:Math.max(5,+g('holdMin')||30),orderMin:Math.max(10,+g('orderMin')||45),paidHours:Math.max(1,+g('paidHours')||24),freteGratisQtd:(()=>{const q=parseInt(g('freteGratisQtd'));return isNaN(q)?3:Math.max(0,q)})(),freteGratisMin:Math.max(0,parseNum2(g('freteGratisMin'))),pin:g('pin').trim()||'1234'};
+  holdMin:Math.max(5,+g('holdMin')||30),orderMin:Math.max(10,+g('orderMin')||45),paidHours:Math.max(1,+g('paidHours')||24),bf:$('#c_bf').checked,bfFim:($('#c_bfFim').value||''),freteGratisQtd:(()=>{const q=parseInt(g('freteGratisQtd'));return isNaN(q)?3:Math.max(0,q)})(),freteGratisMin:Math.max(0,parseNum2(g('freteGratisMin'))),pin:g('pin').trim()||'1234'};
  S.cfg=c;await sset('config',c,true);toast('Configurações salvas.');render()
 }
 
@@ -416,7 +473,7 @@ function matchSize(p){
  return p.sizes.includes(S.size)
 }
 function availCount(p){return p.sizes.filter(s=>{const t=vstat(p.id,s);return t==='free'||t==='mine'}).length}
-const SITE='https://nnyuny.github.io/BazarSB/';
+const SITE='https://sunrisebeachwear.github.io/bazar/';
 const shareUrl=id=>SITE+'#p'+id;
 function shareText(p){const av=p.sizes.filter(s=>{const x=vstat(p.id,s);return x==='free'||x==='mine'});
  return 'Olha essa peça do Bazar Sunrise Beachwear: '+p.nome+' por '+brl(p.por)+(av.length?' (tam. '+av.join(', ')+')':'')+'. Peça única, pague com Pix!\n'+shareUrl(p.id)}
@@ -494,9 +551,15 @@ const INFO=[
   ${freteRegra()?'<p>'+freteRegra()+'</p>':''}<p><b>Retirada na loja (grátis):</b> Rua Dr. Penaforte Mendes, 160 - Bela Vista - SP. Sua peça fica disponível em até 8 dias e avisamos por mensagem quando estiver pronta.</p>`]
 ];
 function infoSections(){return INFO.map(([k,t,f])=>`<div class="acc" id="sec_${k}"><button data-a="acc" data-v="${k}">${t}<span>${S.acc[k]?'−':'+'}</span></button>${S.acc[k]?`<div>${f()}</div>`:''}</div>`).join('')+'<div class="acc"></div>'}
+const bfOn=()=>!!S.cfg.bf&&!(S.cfg.bfFim&&Date.parse(S.cfg.bfFim)<=Date.now());
+function dhms(ms){ms=Math.max(0,ms);const s=Math.floor(ms/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;const p=n=>String(n).padStart(2,'0');return (d?d+'d ':'')+p(h)+'h '+p(m)+'m '+p(x)+'s'}
 function promoStrip(){
  const ds=PRODUCTS.filter(p=>!p.hidden&&p.de>p.por).map(p=>Math.round((1-p.por/p.de)*100));
  const mx=ds.length?Math.max(...ds):0;
+ if(bfOn()){
+  const end=S.cfg.bfFim?Date.parse(S.cfg.bfFim):0;
+  return `<div class="promo"><span>Black Friday</span>${mx>0?`<b>até ${mx}% OFF</b>`:''}</div>${end?`<div class="bfcd">Termina em <span class="bfn" data-until="${end}">${dhms(end-Date.now())}</span></div>`:''}`
+ }
  return `<div class="promo"><span>Promoção por tempo limitado</span>${mx>0?`<b>até ${mx}% OFF</b>`:''}</div>`
 }
 function freteRegra(){
@@ -523,8 +586,8 @@ function shop(){
  if(S.sort==='desc')list=[...list].sort((a,b)=>disc(b)-disc(a));
  const avail=PRODUCTS.filter(p=>!p.hidden&&availCount(p)>0).length;
  return `${promoStrip()}${freteStrip()}
- <div class="wrap"><div class="intro"><h1>Moda praia com preço de bazar</h1>
- <p>Cada peça tem poucas unidades: ao escolher, ela fica reservada para você enquanto finaliza o pagamento. ${avail} modelos disponíveis agora.</p></div>
+ <div class="wrap"><div class="intro"><div class="bfhero">BLACK FRIDAY</div><h1>${bfOn()?'Black Friday Sunrise':'Moda praia com preço de bazar'}</h1>
+ <p>${bfOn()?'Peças únicas de moda praia com preço de bazar. Escolheu, está reservada para você: pague com Pix. ':'Cada peça tem poucas unidades: ao escolher, ela fica reservada para você enquanto finaliza o pagamento. '}${avail} modelos disponíveis agora.</p></div>
  <div style="display:flex;gap:14px;padding-top:8px"><button class="lnk" data-a="info" data-v="medidas">Tabela de medidas</button><button class="lnk" data-a="info" data-v="trocas">Trocas</button><button class="lnk" data-a="info" data-v="entrega">Entrega e retirada</button></div>
  <div class="filters">${CATS.map(c=>`<button class="pill ${S.cat===c?'on':''}" data-a="cat" data-v="${c}">${c}</button>`).join('')}</div>
  <div class="filters">${SIZES.map(c=>`<button class="pill ${S.size===c?'on':''}" data-a="fsize" data-v="${c}">${c==='Todos'?'Todos os tamanhos':c==='Numérico'?'42 ao 50':c}</button>`).join('')}</div>
@@ -635,6 +698,8 @@ function adminView(){
   ${f('whats','WhatsApp da loja (com DDD)',c.whats,'Aparece na tela do Pix para a cliente enviar o comprovante')}
   ${f('holdMin','Minutos de reserva na sacola',c.holdMin)}${f('orderMin','Minutos para pagar o Pix',c.orderMin,'Se você não confirmar e o prazo acabar, a peça volta sozinha')}
   ${f('paidHours','Horas de reserva após "Já fiz o Pix"',c.paidHours,'Tempo que você tem para conferir o pagamento')}
+  <label style="display:flex;gap:8px;align-items:center;margin-top:16px"><input type="checkbox" id="c_bf" ${c.bf?'checked':''}> <b>Ativar layout Black Friday</b></label>
+  <label>Black Friday termina em (opcional)</label><input class="in" id="c_bfFim" type="datetime-local" value="${esc(c.bfFim||'')}"><small style="color:var(--mute)">Se preencher, aparece um contador regressivo e, ao chegar a hora, o site volta sozinho ao layout normal.</small>
   ${f('freteGratisQtd','Frete PAC grátis a partir de quantas peças (0 = desligado)',c.freteGratisQtd,'Padrão: 3 peças. O frete grátis vale só para o PAC; o SEDEX continua pago pela cliente.')}${f('freteGratisMin','Valor mínimo da compra para o frete grátis (R$, 0 = sem mínimo)',c.freteGratisMin,'Use se o PAC de 3 peças baratas pesar no seu bolso. Ex.: 200')}${f('pin','PIN da área da loja',c.pin)}
   <button class="btn" data-a="savecfg">Salvar configurações</button>`}
  return `<div class="panel" style="max-width:760px"><button class="back" data-a="home">‹ Catálogo</button><h2>Área da loja</h2>${tabs}${body}<button class="btn sec" data-a="adminExit">Sair</button></div>`
@@ -642,6 +707,7 @@ function adminView(){
 
 /* ---------- render ---------- */
 function render(){
+ document.body.classList.toggle('bf',bfOn());
  const y=window.scrollY,fo=document.activeElement&&document.activeElement.id;
  let v='';
  if(S.view==='shop')v=shop();else if(S.view==='bag')v=bagView();else if(S.view==='checkout')v=checkoutView();else if(S.view==='pix')v=pixView();else if(S.view==='admin')v=adminView();else if(S.view==='prod')v=prodView();
@@ -689,6 +755,8 @@ document.addEventListener('input',e=>{
 
 /* ---------- relógio e atualização ---------- */
 setInterval(()=>{
+document.querySelectorAll('.bfn').forEach(el=>{el.textContent=dhms(+el.dataset.until-Date.now())});
+ if(S.cfg.bf&&S.cfg.bfFim&&!bfOn()&&document.body.classList.contains('bf'))render();
  document.querySelectorAll('.cd').forEach(el=>{const u=+el.dataset.until;el.textContent=mmss(u-Date.now());if(u-Date.now()<=0&&!el.dataset.done){el.dataset.done=1;refresh()}})
 },1000);
 async function refresh(){
