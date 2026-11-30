@@ -231,7 +231,7 @@ const lsok=(()=>{try{localStorage.setItem('sr:t','1');localStorage.removeItem('s
 const _lm={};
 const lget=k=>lsok?localStorage.getItem('sr:'+k):(k in _lm?_lm[k]:null);
 const lset=(k,v)=>{lsok?localStorage.setItem('sr:'+k,v):(_lm[k]=v)};
-const makeFB=()=>{const base=FIREBASE_URL.replace(/\/$/,'')+'/kv/';const u=k=>base+encodeURIComponent(k)+'.json';return{
+const makeFB=()=>{const base=FIREBASE_URL.replace(/\/$/,'')+'/kv/';const u=k=>base+encodeURIComponent(k)+'.json'+(typeof authQ==='function'&&authQ()?'?'+authQ():'');return{
  async get(k,sh){if(!sh){const v=lget(k);if(v==null)throw new Error('nf');return{key:k,value:v}}
   const r=await fetch(u(k));if(!r.ok)throw new Error('fb '+r.status);const j=await r.json();if(j==null)throw new Error('nf');return{key:k,value:j}},
  async set(k,v,sh){if(!sh){lset(k,v);return{key:k,value:v}}
@@ -247,9 +247,9 @@ const sdel=async(k,sh)=>{try{await tmo(window.storage.delete(k,!!sh))}catch(e){}
 const slist=async(p,sh)=>{try{const r=await tmo(window.storage.list(p,!!sh));return (r&&r.keys)||[]}catch(e){return[]}};
 
 /* ---------- estado ---------- */
-const DEF={whats:'',pixKey:'',pixName:'Bazar Sunrise',pixCity:'Sao Paulo',holdMin:30,orderMin:45,paidHours:24,bf:true,bfFim:'',freteGratisQtd:3,freteGratisMin:0,pin:'1234'};
+const DEF={whats:'',pixKey:'',pixName:'Bazar Sunrise',pixCity:'Sao Paulo',holdMin:30,orderMin:45,paidHours:24,bf:true,bfFim:'',notifyEmail:'',cmbKey:'',coupons:[],freteGratisQtd:3,freteGratisMin:0,pin:'1234'};
 const S={view:'shop',cat:'Todos',size:'Todos',sort:'rel',sel:{},bag:[],holds:{},sid:null,cfg:{...DEF},admin:false,tab:'pedidos',ofilter:'pend',orders:[],
- form:{nome:'',whats:'',cep:'',rua:'',num:'',comp:'',bairro:'',cidade:'',uf:''},fretes:[],freteSel:null,order:null,lastOrder:null,stock:'',demo:false,edit:null,leads:null,lfilter:'open'};
+ form:{nome:'',whats:'',email:'',cep:'',rua:'',num:'',comp:'',bairro:'',cidade:'',uf:''},fretes:[],freteSel:null,order:null,lastOrder:null,stock:'',demo:false,auth:null,cupom:null,cup:null,wl:null,pv:null,edit:null,leads:null,lfilter:'open'};
 const CATS=['Todos','Biquínis','Maiôs','Saídas e vestidos','Conjuntos','Kids'];
 const SIZES=['Todos','P','M','G','GG','EG','Único','Numérico'];
 const $=s=>document.querySelector(s);
@@ -358,6 +358,7 @@ async function createOrder(){
  const f=S.form,fr=S.fretes.find(x=>x.id===S.freteSel);
  if(!S.cfg.pixKey)return toast('O Pix da loja ainda não foi configurado.');
  if(!f.nome.trim()||f.whats.replace(/\D/g,'').length<10)return toast('Preencha seu nome e WhatsApp.');
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((f.email||'').trim()))return toast('Informe um e-mail válido.');
  if(!fr)return toast('Escolha a forma de envio ou retirada.');
  if(!fr.retirada&&(f.cep.length<8||!f.rua.trim()||!f.num.trim()||!f.cidade.trim()||!f.uf.trim()))return toast('Preencha o endereço completo.');
  let h=await readHolds();
@@ -365,13 +366,13 @@ async function createOrder(){
  const id='SR'+Array.from(crypto.getRandomValues(new Uint8Array(8))).map(x=>(x%36).toString(36)).join('').toUpperCase();
  const exp=Date.now()+S.cfg.orderMin*60000;
  const items=S.bag.map(b=>({pid:b.pid,size:b.size,nome:P(b.pid).nome,preco:P(b.pid).por}));
- const sub=subtotal(),total=+(sub+fr.valor).toFixed(2);
- const order={id,sid:S.sid,createdAt:Date.now(),status:'aguardando',expiresAt:exp,items,cliente:{...f},frete:{nome:fr.nome,valor:fr.valor,prazo:fr.prazo,retirada:!!fr.retirada},subtotal:sub,total};
+ const sub=subtotal(),dsc=discount(),total=+(sub-dsc+fr.valor).toFixed(2);
+ const order={id,sid:S.sid,createdAt:Date.now(),status:'aguardando',expiresAt:exp,items,cliente:{...f},frete:{nome:fr.nome,valor:fr.valor,prazo:fr.prazo,retirada:!!fr.retirada},subtotal:sub,desconto:dsc,cupom:dsc>0?{code:S.cupom.code,desc:dsc}:null,total};
  items.forEach(i=>{h[vkey(i.pid,i.size)]={s:'hold',sid:S.sid,until:exp,order:id}});
  await sset('holds',h,true);await sset('order:'+id,order,true);
- for(let n=0;n<3;n++){const ix=(await sget('orderidx',true))||[];if(ix.includes(id))break;ix.push(id);await sset('orderidx',ix,true);await new Promise(r=>setTimeout(r,120))}
+ if(!AUTHMODE)for(let n=0;n<3;n++){const ix=(await sget('orderidx',true))||[];if(ix.includes(id))break;ix.push(id);await sset('orderidx',ix,true);await new Promise(r=>setTimeout(r,120))}
  S.holds=await readHolds();S.order=order;S.lastOrder=id;await sset('lastOrder',id,false);
- S.bag=[];await sset('bag',S.bag,false);await markLead('converted');S.view='pix';render()
+ S.bag=[];await sset('bag',S.bag,false);await leadConverted();if(order.cupom)fbInc('cup/'+order.cupom.code);S.cupom=null;S.form.cupom='';notifyOrder(order,'novo');S.view='pix';render()
 }
 async function loadOrder(id){const o=await sget('order:'+id,true);return o}
 const pending=o=>o.status==='aguardando'||o.status==='pago_informado';
@@ -384,7 +385,7 @@ async function informPaid(){
  for(const i of o.items){const k=vkey(i.pid,i.size),x=h[k];
   if(x&&x.sid!==S.sid){toast('Uma peça deste pedido foi reservada por outra cliente. Fale com a loja.');S.holds=h;return render()}
   h[k]={s:'hold',sid:S.sid,until:exp,order:o.id}}
- await sset('holds',h,true);o.status='pago_informado';o.expiresAt=exp;o.paidAt=Date.now();await sset('order:'+o.id,o,true);S.holds=await readHolds();render()
+ await sset('holds',h,true);o.status='pago_informado';o.expiresAt=exp;o.paidAt=Date.now();await sset('order:'+o.id,o,true);notifyOrder(o,'pago');S.holds=await readHolds();render()
 }
 async function adminSet(id,act){
  const o=await loadOrder(id);if(!o)return;let h=await readHolds();
@@ -397,11 +398,14 @@ async function adminStock(pid,size,act){
  if(act==='sold')h[k]={s:'sold',order:'manual'};else delete h[k];
  await sset('holds',h,true);S.holds=h;render()
 }
-async function loadOrders(){const ix=(await sget('orderidx',true))||[];const os=await Promise.all(ix.map(id=>sget('order:'+id,true)));S.orders=os.filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt)}
+async function loadOrders(){const ix=(AUTHMODE&&S.auth)?(await listKeys('order:')).map(k=>k.slice(6)):((await sget('orderidx',true))||[]);const os=await Promise.all(ix.map(id=>sget('order:'+id,true)));S.orders=os.filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt)}
 async function saveCfg(){
- const g=id=>$('#c_'+id).value;
+ const g=id=>($('#c_'+id)||{}).value||'';
  const c={whats:g('whats').replace(/\D/g,''),pixKey:g('pixKey').trim(),pixName:g('pixName').trim()||'Bazar Sunrise',pixCity:g('pixCity').trim()||'Sao Paulo',
-  holdMin:Math.max(5,+g('holdMin')||30),orderMin:Math.max(10,+g('orderMin')||45),paidHours:Math.max(1,+g('paidHours')||24),bf:$('#c_bf').checked,bfFim:($('#c_bfFim').value||''),freteGratisQtd:(()=>{const q=parseInt(g('freteGratisQtd'));return isNaN(q)?3:Math.max(0,q)})(),freteGratisMin:Math.max(0,parseNum2(g('freteGratisMin'))),pin:g('pin').trim()||'1234'};
+  holdMin:Math.max(5,+g('holdMin')||30),orderMin:Math.max(10,+g('orderMin')||45),paidHours:Math.max(1,+g('paidHours')||24),bf:$('#c_bf').checked,bfFim:g('bfFim'),
+  freteGratisQtd:(()=>{const q=parseInt(g('freteGratisQtd'));return isNaN(q)?3:Math.max(0,q)})(),freteGratisMin:Math.max(0,parseNum2(g('freteGratisMin'))),
+  notifyEmail:g('notifyEmail').trim(),cmbKey:g('cmbKey').trim(),coupons:S.cfg.coupons||[]};
+ if(!AUTHMODE)c.pin=g('pin').trim()||'1234';
  S.cfg=c;await sset('config',c,true);toast('Configurações salvas.');render()
 }
 
@@ -488,16 +492,16 @@ let leadT;
 function leadDebounce(){clearTimeout(leadT);leadT=setTimeout(saveLead,1500)}
 async function saveLead(){
  const f=S.form;if(S.demo||!S.bag.length||!f.nome.trim()||f.whats.replace(/\D/g,'').length<10)return;
- const lead={sid:S.sid,nome:f.nome.trim(),whats:f.whats.trim(),at:Date.now(),status:'open',
+ const lead={sid:S.sid,nome:f.nome.trim(),whats:f.whats.trim(),email:(f.email||'').trim(),at:Date.now(),status:'open',
   items:S.bag.map(b=>({pid:b.pid,size:b.size,nome:P(b.pid).nome,preco:P(b.pid).por}))};
  await sset('lead:'+S.sid,lead,true);
- for(let n=0;n<3;n++){const ix=(await sget('leadidx',true))||[];if(ix.includes(S.sid))break;ix.push(S.sid);await sset('leadidx',ix,true);await new Promise(r=>setTimeout(r,120))}
+ if(!AUTHMODE)for(let n=0;n<3;n++){const ix=(await sget('leadidx',true))||[];if(ix.includes(S.sid))break;ix.push(S.sid);await sset('leadidx',ix,true);await new Promise(r=>setTimeout(r,120))}
 }
 async function markLead(status,sid){
  sid=sid||S.sid;const l=await sget('lead:'+sid,true);if(!l)return;l.status=status;l.upd=Date.now();await sset('lead:'+sid,l,true)
 }
 async function loadLeads(){
- const ix=(await sget('leadidx',true))||[];
+ const ix=(AUTHMODE&&S.auth)?(await listKeys('lead:')).map(k=>k.slice(5)):((await sget('leadidx',true))||[]);
  const ls=(await Promise.all(ix.map(s=>sget('lead:'+s,true)))).filter(Boolean);
  S.leads=ls.sort((a,b)=>b.at-a.at)
 }
@@ -510,7 +514,7 @@ function leadsView(){
  return `<div class="tabs"><button class="pill ${S.lfilter==='open'?'on':''}" data-a="lf" data-v="open">A contatar (${open})</button><button class="pill ${S.lfilter==='all'?'on':''}" data-a="lf" data-v="all">Todos não pagos</button></div>`+
  (show.length?show.map(l=>{
   const tot=l.items.reduce((a,i)=>a+i.preco,0),av=leadAvail(l);
-  const ok=av.some(Boolean),w=l.whats.replace(/\D/g,'').replace(/^55/,'');
+  const ok=av.some(Boolean),w=l.whats.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');
   const msg='Oi, '+l.nome.split(' ')[0]+'! Aqui é do Bazar Sunrise Beachwear. Vi que você separou na sacola: '+l.items.map(i=>i.nome+' (tam. '+i.size+')').join(', ')+'. Como são peças únicas, posso guardar para você? Se quiser finalizar, o link é '+SITE;
   return `<div class="ord"><h4><span>${esc(l.nome)} · ${brl(tot)}</span><span class="st ${l.status==='contatado'?'confirmado':'aguardando'}">${l.status==='contatado'?'Contatada':'Abandonou'}</span></h4>
   <p style="color:var(--mute)">Há ${ago(Date.now()-l.at)} · ${esc(l.whats)}</p>
@@ -518,6 +522,192 @@ function leadsView(){
   <div>${ok?`<a class="btn sm" href="https://wa.me/55${w}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" data-a="lcont" data-sid="${esc(l.sid)}">Chamar no WhatsApp</a>`:'<small style="color:var(--mute)">Todas as peças já foram vendidas ou reservadas.</small>'}
   <button class="btn sec sm" data-a="lcont" data-sid="${esc(l.sid)}">Marcar como contatada</button></div></div>`}).join(''):'<p style="color:var(--mute);padding:14px 0">Nenhuma sacola abandonada por aqui.</p>')+
  '<p class="regra">Aparece aqui quem informou nome e WhatsApp no fechamento da compra e não gerou o pedido. Quem saiu antes disso não deixa contato.</p>'
+}
+
+
+/* ---------- clientes ---------- */
+function clientes(){
+ const m={};
+ const add=c=>{const k=(c.whats||'').replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');if(!k)return null;
+  const x=m[k]||(m[k]={whats:c.whats,nome:c.nome,email:c.email||'',pedidos:0,compras:0,total:0,ult:0,lead:true});
+  if(c.email&&!x.email)x.email=c.email;return x};
+ for(const o of S.orders||[]){const x=add(o.cliente);if(!x)continue;x.lead=false;x.pedidos++;x.ult=Math.max(x.ult,o.createdAt);if(o.status==='confirmado'){x.compras++;x.total+=o.total}}
+ for(const l of S.leads||[]){if(l.status==='converted')continue;const x=add(l);if(x)x.ult=Math.max(x.ult,l.at)}
+ return Object.values(m).sort((a,b)=>b.ult-a.ult)
+}
+function clientesView(){
+ if(!S.orders||!S.leads)return'<p style="color:var(--mute)">Carregando...</p>';
+ const q=(S.cq||'').toLowerCase().trim();
+ const all=clientes(),list=all.filter(c=>!q||(c.nome+' '+c.email+' '+c.whats).toLowerCase().includes(q));
+ return `<p style="font-size:13.5px;margin-bottom:8px">${all.length} ${all.length===1?'cliente':'clientes'} · ${all.filter(c=>c.compras>0).length} com compra confirmada</p>
+ <div><button class="btn sm" data-a="csv">Baixar planilha (CSV)</button><button class="btn sec sm" data-a="copyemails">Copiar e-mails</button></div>
+ <input class="in" id="cq" style="margin-top:8px" placeholder="Buscar por nome, e-mail ou WhatsApp" value="${esc(S.cq||'')}">`+
+ (list.length?list.map(c=>{const w=c.whats.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');
+  return `<div class="ord"><h4><span>${esc(c.nome)}</span><span class="st ${c.compras>0?'confirmado':c.lead?'aguardando':'liberado'}">${c.compras>0?'Cliente':c.lead?'Não finalizou':'Sem compra'}</span></h4>
+  <p><a href="https://wa.me/55${w}" target="_blank" rel="noopener">${esc(c.whats)}</a></p>
+  <p>${c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:'<span style="color:var(--mute)">sem e-mail</span>'}</p>
+  <p style="color:var(--mute)">${c.pedidos} ${c.pedidos===1?'pedido':'pedidos'} · ${c.compras} confirmado${c.compras===1?'':'s'} · ${brl(c.total)}${c.ult?' · último contato '+when(c.ult):''}</p></div>`}).join(''):'<p style="color:var(--mute);padding:14px 0">Nenhum cliente encontrado.</p>')+
+ '<p class="regra">Clientes vêm dos pedidos e das sacolas em que a pessoa informou nome e WhatsApp. Use esses dados só para falar sobre pedidos e promoções da loja, e respeite quem pedir para não receber mensagens.</p>'
+}
+function dlCsv(){
+ const rows=[['Nome','WhatsApp','E-mail','Pedidos','Compras confirmadas','Total gasto (R$)','Último contato']];
+ clientes().forEach(c=>rows.push([c.nome,c.whats,c.email,c.pedidos,c.compras,c.total.toFixed(2).replace('.',','),c.ult?when(c.ult):'']));
+ const csv='\ufeff'+rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='clientes-bazar-sunrise.csv';document.body.appendChild(a);a.click();a.remove()
+}
+function copyEmails(){
+ const e=[...new Set(clientes().map(c=>c.email).filter(Boolean))].join(', ');
+ if(!e)return toast('Ainda não há e-mails.');
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(e).then(()=>toast('E-mails copiados.')).catch(()=>toast('Não consegui copiar.'));else toast('Não consegui copiar.')
+}
+
+
+/* ---------- login real, Firebase direto, extras ---------- */
+const FIREBASE_API_KEY='';
+const AUTHMODE=!!FIREBASE_API_KEY;
+const authQ=()=>S.auth?'auth='+S.auth.idToken:'';
+function fbUrl(path,qs){const q=[qs,authQ()].filter(Boolean).join('&');return FIREBASE_URL.replace(/\/$/,'')+'/kv/'+path+'.json'+(q?'?'+q:'')}
+async function fbGet(path){if(!FIREBASE_URL||S.demo)return null;try{const r=await tmo(fetch(fbUrl(path)));if(!r.ok)return null;return await r.json()}catch(e){return null}}
+async function fbPut(path,val){if(!FIREBASE_URL||S.demo)return false;try{const r=await tmo(fetch(fbUrl(path),{method:'PUT',body:JSON.stringify(val)}));return !!r.ok}catch(e){return false}}
+async function fbDel(path){if(!FIREBASE_URL||S.demo)return false;try{const r=await tmo(fetch(fbUrl(path),{method:'DELETE'}));return !!r.ok}catch(e){return false}}
+const fbInc=path=>fbPut(path,{'.sv':{increment:1}});
+const toObj=x=>{if(Array.isArray(x)){const o={};x.forEach((v,i)=>{if(v!=null)o[i]=v});return o}return(x&&typeof x==='object')?x:{}};
+async function listKeys(prefix){
+ try{const r=await tmo(fetch(FIREBASE_URL.replace(/\/$/,'')+'/kv.json?shallow=true&'+authQ()));if(!r.ok)return[];const j=await r.json()||{};return Object.keys(j).filter(k=>k.startsWith(prefix))}catch(e){return[]}
+}
+async function authSignIn(email,pw){
+ const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+FIREBASE_API_KEY,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pw,returnSecureToken:true})});
+ const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||'erro');
+ S.auth={idToken:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn)*1000}
+}
+async function authRefresh(){
+ if(!S.auth)return;
+ try{const r=await fetch('https://securetoken.googleapis.com/v1/token?key='+FIREBASE_API_KEY,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(S.auth.refresh)});const j=await r.json();if(r.ok)S.auth={idToken:j.id_token,refresh:j.refresh_token,exp:Date.now()+(+j.expires_in)*1000}}catch(e){}
+}
+const waLink=(c,msg)=>'https://wa.me/55'+c.whats.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'')+'?text='+encodeURIComponent(msg);
+const first=n=>String(n||'').trim().split(/\s+/)[0];
+
+/* ---------- aviso de pedido novo por e-mail ---------- */
+async function notifyOrder(o,tipo){
+ if(S.demo)return;
+ const own=String(S.cfg.whats||'').replace(/\D/g,'');
+ const dests=String(S.cfg.cmbKey||'').split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean).map(s=>{const p=s.split(':');return p.length>1?{ph:p[0],k:p.slice(1).join(':').trim()}:{ph:own,k:p[0]}}).map(d=>({ph:d.ph.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,''),k:d.k})).filter(d=>d.ph&&d.k);
+ if(dests.length){const txt=(tipo==='pago'?'Cliente avisou o Pix! ':'Novo pedido! ')+o.id+' - '+o.cliente.nome+' - '+brl(o.total)+' - '+o.items.length+(o.items.length===1?' peça':' peças')+(o.frete.retirada?' (retirada)':' ('+o.frete.nome+')');
+  dests.forEach(d=>{try{fetch('https://api.callmebot.com/whatsapp.php?phone=55'+d.ph+'&text='+encodeURIComponent(txt)+'&apikey='+encodeURIComponent(d.k),{mode:'no-cors'}).catch(()=>{})}catch(e){}})}
+ const em=S.cfg.notifyEmail;if(!em)return;
+ try{await tmo(fetch('https://formsubmit.co/ajax/'+encodeURIComponent(em),{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},
+  body:JSON.stringify({_subject:(tipo==='pago'?'Cliente avisou o pagamento: ':'Novo pedido: ')+o.id+' ('+brl(o.total)+')',_template:'table',_captcha:'false',pedido:o.id,cliente:o.cliente.nome,whatsapp:o.cliente.whats,email:o.cliente.email,itens:o.items.map(i=>i.nome+' ('+i.size+')').join('; '),total:brl(o.total),entrega:o.frete.retirada?'Retirada na loja':o.frete.nome})}),7000)}catch(e){}
+}
+
+/* ---------- carrinho abandonado: conversão ---------- */
+async function leadConverted(){const f=S.form;await sset('lead:'+S.sid,{sid:S.sid,nome:f.nome,whats:f.whats,email:f.email||'',at:Date.now(),status:'converted',items:[]},true)}
+
+/* ---------- visualização de peças ---------- */
+function trackView(id){if(!FIREBASE_URL||S.demo||lget('nocount')==='1'||S.admin)return;fbInc('pv/'+id)}
+
+/* ---------- cupons ---------- */
+function discount(){const c=S.cupom;if(!c)return 0;const sub=subtotal();if(c.min>0&&sub<c.min)return 0;const d=c.tipo==='pct'?sub*c.valor/100:c.valor;return +Math.min(d,sub).toFixed(2)}
+async function applyCoupon(){
+ const code=String(S.form.cupom||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ if(!code)return toast('Digite o código do cupom.');
+ const c=(S.cfg.coupons||[]).find(x=>x.code===code&&x.on);
+ if(!c)return toast('Cupom inválido ou expirado.');
+ if(c.min>0&&subtotal()<c.min)return toast('Este cupom vale para compras acima de '+brl(c.min)+'.');
+ if(c.max>0){const n=Number(await fbGet('cup/'+code))||0;if(n>=c.max)return toast('Este cupom já atingiu o limite de usos.')}
+ S.cupom=c;toast('Cupom aplicado!');drawFrete()
+}
+const cDesc=c=>(c.tipo==='pct'?c.valor+'% OFF':brl(c.valor)+' OFF')+(c.min>0?' acima de '+brl(c.min):'');
+async function saveCoupons(){await sset('config',S.cfg,true);toast('Cupons salvos.');render()}
+function addCoupon(){
+ const g=id=>($('#'+id)||{}).value||'';
+ const code=g('cp_code').toUpperCase().replace(/[^A-Z0-9]/g,''),tipo=g('cp_tipo')==='val'?'val':'pct',valor=parseNum2(g('cp_valor')),min=parseNum2(g('cp_min')),max=parseInt(g('cp_max'))||0;
+ if(code.length<3)return toast('Escolha um código com pelo menos 3 letras ou números.');
+ if(!(valor>0)||(tipo==='pct'&&valor>90))return toast('Informe um desconto válido (até 90%).');
+ S.cfg.coupons=S.cfg.coupons||[];
+ if(S.cfg.coupons.find(c=>c.code===code))return toast('Esse código já existe.');
+ S.cfg.coupons.push({code,tipo,valor,min,max,on:true});saveCoupons()
+}
+function toggleCoupon(i){const c=(S.cfg.coupons||[])[i];if(!c)return;c.on=!c.on;saveCoupons()}
+function delCoupon(i){if(!confirm('Excluir este cupom?'))return;S.cfg.coupons.splice(i,1);saveCoupons()}
+function cuponsView(){
+ if(S.cup===null)return'<p style="color:var(--mute)">Carregando...</p>';
+ const cs=S.cfg.coupons||[],fm=(id,l,ph,extra='')=>`<label>${l}</label><input class="in" id="${id}" placeholder="${ph}" ${extra}>`;
+ return (cs.length?cs.map((c,i)=>`<div class="ord"><h4><span>${esc(c.code)}</span><span class="st ${c.on?'confirmado':'liberado'}">${c.on?'Ativo':'Desligado'}</span></h4>
+  <p>${cDesc(c)}</p><p style="color:var(--mute)">Usos: ${Number(S.cup[c.code])||0}${c.max>0?' de '+c.max:' (sem limite)'}</p>
+  <button class="btn sec sm" data-a="ctog" data-i="${i}">${c.on?'Desligar':'Ligar'}</button><button class="btn red sm" data-a="cdel" data-i="${i}">Excluir</button></div>`).join(''):'<p style="color:var(--mute)">Nenhum cupom criado.</p>')+
+ `<h3 style="margin:18px 0 4px;font-size:16px">Novo cupom</h3>${fm('cp_code','Código (ex.: BLACK10)','BLACK10')}
+ <label>Tipo de desconto</label><select class="in" id="cp_tipo"><option value="pct">Porcentagem (%)</option><option value="val">Valor em reais (R$)</option></select>
+ ${fm('cp_valor','Valor do desconto','10','inputmode="decimal"')}${fm('cp_min','Compra mínima em R$ (0 = sem mínimo)','0','inputmode="decimal"')}${fm('cp_max','Limite de usos (0 = sem limite)','0','inputmode="numeric"')}
+ <button class="btn" data-a="cadd">Criar cupom</button>
+ <p class="regra">O desconto vale sobre as peças, não sobre o frete. Cada pedido usa um cupom. Atenção: os cupons ficam no código do catálogo, então não são secretos para quem souber procurar.</p>`
+}
+
+/* ---------- lista de espera ---------- */
+const waitForm=p=>`<div class="info" style="margin-top:12px"><b>Quer ser avisada se ela voltar?</b><label>Seu nome</label><input class="in" id="wl_nome" placeholder="Nome"><label>WhatsApp (com DDD)</label><input class="in" id="wl_whats" inputmode="tel" placeholder="(11) 99999-9999"><button class="btn" data-a="wl" data-pid="${p.id}">Avisar se voltar ao estoque</button><small style="color:var(--mute)">Usamos seu WhatsApp só para avisar sobre esta peça.</small></div>`;
+async function joinWl(pid){
+ const nome=(($('#wl_nome')||{}).value||'').trim(),raw=(($('#wl_whats')||{}).value||'').trim(),w=raw.replace(/\D/g,'');
+ if(!nome||w.length<10)return toast('Informe seu nome e WhatsApp com DDD.');
+ const ok=await fbPut('wl/'+pid+'/'+w,{nome,whats:raw,at:Date.now()});
+ toast(ok?'Pronto! Avisaremos no WhatsApp se ela voltar.':'Não foi possível salvar agora. Tente de novo.')
+}
+function esperaView(){
+ if(S.wl===null)return'<p style="color:var(--mute)">Carregando...</p>';
+ const ent=Object.entries(S.wl).map(([pid,v])=>[+pid,toObj(v)]).filter(([pid,v])=>P(pid)&&Object.keys(v).length);
+ return (ent.length?ent.map(([pid,v])=>{const p=P(pid),av=p.sizes.some(s=>{const x=vstat(pid,s);return x==='free'});
+  return `<div class="ord"><h4><span>${esc(p.nome)}</span><span class="st ${av?'confirmado':'liberado'}">${av?'Disponível agora':'Sem estoque'}</span></h4>
+  ${Object.entries(v).map(([w,x])=>{const msg='Oi, '+first(x.nome)+'! Aqui é do Bazar Sunrise Beachwear. A peça '+p.nome+' que você queria voltou ao estoque. Como é única, corre: '+SITE+'#p'+pid;
+   return `<p><b>${esc(x.nome)}</b> · ${esc(x.whats)}<br><a class="btn sm" href="${waLink(x,msg)}" target="_blank" rel="noopener">Avisar no WhatsApp</a><button class="btn sec sm" data-a="wlrm" data-pid="${pid}" data-w="${esc(w)}">Remover</button></p>`}).join('')}</div>`}).join(''):'<p style="color:var(--mute);padding:14px 0">Ninguém na lista de espera.</p>')+
+ '<p class="regra">Quando uma peça voltar ao estoque (aba Estoque), ela aparece aqui como "Disponível agora" para você avisar a lista. Remova quem já foi avisada.</p>'
+}
+
+/* ---------- envio, rastreio e mensagens prontas ---------- */
+function orderMsgs(o){
+ const n=first(o.cliente.nome),l=SITE+'#o'+o.id,out=[];
+ if(pending(o)&&!expired(o))out.push(['Lembrar do Pix','Oi, '+n+'! Aqui é do Bazar Sunrise Beachwear. Seu pedido '+o.id+' ('+brl(o.total)+') está reservado, mas ainda não identificamos o Pix. Para pagar ou ver o código: '+l]);
+ if(o.status==='confirmado'){
+  out.push(['Pagamento confirmado','Oi, '+n+'! Recebemos o pagamento do pedido '+o.id+'. Obrigada pela compra! '+(o.frete.retirada?'Sua peça fica disponível para retirada em até 8 dias e avisaremos quando estiver pronta.':'Seu pedido será enviado em até 8 dias, e o prazo dos Correios conta a partir do envio.')+' Acompanhe aqui: '+l]);
+  if(o.ship&&o.ship.tipo==='enviado')out.push(['Pedido enviado','Oi, '+n+'! Seu pedido '+o.id+' foi enviado pelos Correios. Código de rastreio: '+o.ship.code+'. Acompanhe em '+l]);
+  if(o.ship&&o.ship.tipo==='pronto')out.push(['Pronto para retirada','Oi, '+n+'! Seu pedido '+o.id+' está pronto para retirada: Rua Dr. Penaforte Mendes, 160 - Bela Vista - SP. Qualquer dúvida, é só chamar!'])
+ }
+ return out
+}
+function msgBtns(o){const m=orderMsgs(o);return m.length?`<div style="margin-top:8px"><small style="color:var(--mute)">Mensagens prontas:</small><br>${m.map(x=>`<a class="btn sec sm" href="${waLink(o.cliente,x[1])}" target="_blank" rel="noopener">${esc(x[0])}</a>`).join('')}</div>`:''}
+function shipBlock(o,stt){
+ if(stt!=='confirmado')return'';
+ if(o.ship)return `<p style="margin-top:8px"><b>${o.ship.tipo==='enviado'?'Enviado · rastreio '+esc(o.ship.code):'Pronto para retirada'}</b> <small style="color:var(--mute)">(${when(o.ship.at)})</small></p>`;
+ if(o.frete.retirada)return `<button class="btn sec sm" data-a="ship" data-id="${o.id}" data-tipo="pronto">Marcar pronto para retirada</button>`;
+ return `<div style="margin-top:8px"><input class="in" id="trk_${o.id}" placeholder="Código de rastreio (Correios)" style="margin-bottom:6px"><button class="btn sec sm" data-a="ship" data-id="${o.id}" data-tipo="enviado">Marcar como enviado</button></div>`
+}
+async function adminShip(id,tipo){
+ const o=await loadOrder(id);if(!o)return;let code='';
+ if(tipo==='enviado'){const el=$('#trk_'+id);code=((el&&el.value)||'').trim().toUpperCase();if(code.length<8)return toast('Informe o código de rastreio.')}
+ o.ship={tipo,code,at:Date.now()};await sset('order:'+id,o,true);await loadOrders();toast(tipo==='enviado'?'Marcado como enviado.':'Marcado como pronto para retirada.');render()
+}
+function shipHtml(o){const s=o.ship;if(!s)return'';
+ return s.tipo==='enviado'?`<div class="ok"><b>Pedido enviado!</b> Código de rastreio: <b>${esc(s.code)}</b><br><a href="https://rastreamento.correios.com.br/app/index.php" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline">Rastrear nos Correios</a> · <button class="lnk" data-a="copycode" data-code="${esc(s.code)}">Copiar código</button></div>`
+ :`<div class="ok"><b>Pronto para retirada!</b> Rua Dr. Penaforte Mendes, 160 - Bela Vista - SP.</div>`}
+
+/* ---------- resumo de vendas ---------- */
+async function loadResumo(){await loadOrders();await loadStats();S.pv=toObj(await fbGet('pv'))}
+function resumoView(){
+ if(!S.pv||!S.orders||!S.stats)return'<p style="color:var(--mute)">Carregando...</p>';
+ const now=Date.now(),conf=S.orders.filter(o=>o.status==='confirmado'),ts=o=>o.confirmedAt||o.createdAt,sum=a=>a.reduce((x,o)=>x+o.total,0);
+ const per=[['Hoje',conf.filter(o=>dayKey(ts(o))===dayKey(now))],['7 dias',conf.filter(o=>ts(o)>=now-7*864e5)],['30 dias',conf.filter(o=>ts(o)>=now-30*864e5)],['Total',conf]];
+ const cards=per.map(([t,a])=>`<div class="ord" style="flex:1;min-width:140px;margin:0"><small style="color:var(--mute)">${t}</small><div style="font-size:22px;font-weight:800;margin-top:2px">${brl(sum(a))}</div><div style="font-size:12.5px;color:var(--mute)">${a.length} ${a.length===1?'pedido':'pedidos'}</div></div>`).join('');
+ const pend=S.orders.filter(o=>pending(o)&&!expired(o)),pecas=conf.reduce((x,o)=>x+o.items.length,0),ticket=conf.length?sum(conf)/conf.length:0;
+ const vis=S.stats.reduce((x,d)=>x+d.u,0),ped=S.orders.filter(o=>o.createdAt>=now-14*864e5).length,conv=vis?ped/vis*100:0;
+ const cat={};conf.forEach(o=>o.items.forEach(i=>{const c=(P(i.pid)||{}).cat||'Outros';(cat[c]=cat[c]||{n:0,v:0});cat[c].n++;cat[c].v+=i.preco}));
+ const top=Object.entries(S.pv).map(([id,n])=>[+id,Number(n)||0]).filter(x=>P(x[0])).sort((a,b)=>b[1]-a[1]).slice(0,8);
+ const row=(a,b)=>`<div class="sum"><span>${a}</span><span>${b}</span></div>`;
+ return `<div style="display:flex;gap:10px;flex-wrap:wrap">${cards}</div>
+ <h3 style="margin:18px 0 4px;font-size:16px">Visão geral</h3>
+ ${row('Ticket médio',brl(ticket))}${row('Peças vendidas',pecas)}${row('A receber (Pix pendente)',brl(sum(pend))+' · '+pend.length)}${row('Conversão (14 dias)',vis?conv.toFixed(1).replace('.',',')+'% · '+ped+' pedidos para '+vis+' visitantes':'sem visitas ainda')}
+ <h3 style="margin:18px 0 4px;font-size:16px">Vendas por categoria</h3>
+ ${Object.keys(cat).length?Object.entries(cat).map(([c,x])=>row(esc(c),x.n+' · '+brl(x.v))).join(''):'<p style="color:var(--mute)">Ainda sem vendas confirmadas.</p>'}
+ <h3 style="margin:18px 0 4px;font-size:16px">Peças mais vistas</h3>
+ ${top.length?top.map(([id,n])=>row(esc(P(id).nome)+(P(id).sizes.some(s=>vstat(id,s)==='free')?'':' <small style="color:var(--mute)">(sem estoque)</small>'),n+' '+(n===1?'visita':'visitas'))).join(''):'<p style="color:var(--mute)">As visitas por peça começam a ser contadas com esta versão.</p>'}
+ <p class="regra">Faturamento considera só pedidos com pagamento confirmado por você, já com o desconto dos cupons e o frete. Conversão = pedidos gerados ÷ visitantes dos últimos 14 dias.</p>
+ <button class="btn sec" data-a="resr">Atualizar</button>`
 }
 
 /* ---------- telas ---------- */
@@ -551,7 +741,7 @@ function pstate(p){
   :v.st==='mine'?`<span class="chip mine">${esc(v.s)} ✓</span>`
   :v.st==='held'?`<span class="chip held">${esc(v.s)} reservado</span>`:`<span class="chip sold">${esc(v.s)}</span>`).join('');
  let btn;
- if(gone)btn=`<button class="add" disabled>Esgotado</button>`;
+ if(gone)btn=`<button class="add ghost" data-a="open" data-pid="${p.id}">Esgotado · avisar se voltar</button>`;
  else if(free.length)btn=`<button class="add" data-a="add" data-pid="${p.id}" ${sel?'':'disabled'}>${sel?'Adicionar à sacola':'Escolha o tamanho'}</button>`;
  else if(mine.length)btn=`<button class="add ghost" data-a="bag">Na sua sacola</button>`;
  else btn=`<button class="add" disabled>Reservada por outra cliente</button>`;
@@ -567,7 +757,7 @@ function card(p){
  ${s.disc>0?`<span class="badge">-${s.disc}%</span>`:''}${s.tag?`<span class="tag">${s.tag}</span>`:''}<button class="shr" data-a="share" data-pid="${p.id}" aria-label="Compartilhar no WhatsApp">${SHR}</button></div>
  <div class="meta">${p.marca?`<span class="mk">${esc(p.marca)}</span>`:''}<div class="nm" data-a="open" data-pid="${p.id}">${esc(p.nome)}</div>
  <div class="pr">${p.de?`<s>${brl(p.de)}</s>`:''}<b>${brl(p.por)}</b></div>
- <div class="sizes">${s.chips}</div>${s.btn}</div></div>`
+ <div class="sizes">${s.chips}</div>${s.gone?'':s.btn}${!s.total?waitForm(p):''}</div></div>`
 }
 function sugestoes(p,max=6){
  const want={'Biquínis':['Saídas e vestidos'],'Maiôs':['Saídas e vestidos'],'Saídas e vestidos':['Biquínis','Maiôs'],'Kids':['Kids']}[p.cat]||[];
@@ -679,13 +869,13 @@ function checkoutView(){
  const f=S.form,inp=(id,l,ph,extra='')=>`<label>${l}</label><input class="in" id="f_${id}" data-f="${id}" value="${esc(f[id])}" placeholder="${ph}" ${extra}>`;
  return `<div class="panel"><button class="back" data-a="bag">‹ Voltar à sacola</button><h2>Entrega e pagamento</h2>
  <div class="info">Reserva termina em <b class="cd" data-until="${myHoldUntil()}">${mmss(myHoldUntil()-Date.now())}</b></div>
- ${inp('nome','Nome completo','Seu nome')}${inp('whats','WhatsApp (com DDD)','(11) 99999-9999','inputmode="tel"')}<small style="color:var(--mute)">Usamos seu WhatsApp para falar sobre este pedido, inclusive se sua sacola ficar sem finalizar.</small>
+ ${inp('nome','Nome completo','Seu nome')}${inp('whats','WhatsApp (com DDD)','(11) 99999-9999','inputmode="tel"')}${inp('email','E-mail','voce@email.com','inputmode="email" autocomplete="email"')}<small style="color:var(--mute)">Usamos seu WhatsApp para falar sobre este pedido, inclusive se sua sacola ficar sem finalizar.</small>
  <label>CEP (para calcular o frete)</label><input class="in" id="f_cep" data-f="cep" value="${esc(f.cep)}" placeholder="00000-000" inputmode="numeric" maxlength="9">
  <div id="addr"><div class="two"><div>${inp('rua','Rua','')}</div><div>${inp('num','Número','','inputmode="numeric"')}</div></div>
  ${inp('comp','Complemento (opcional)','Apto, bloco...')}${inp('bairro','Bairro','')}
  <div class="two"><div>${inp('cidade','Cidade','')}</div><div>${inp('uf','UF','SP','maxlength="2"')}</div></div></div>
  ${freteBar()}<p class="regra">${freteRegra()}</p><label>Envio ou retirada</label><div class="info">Seu pedido é preparado e despachado <b>em até 8 dias</b>. O prazo dos Correios começa a contar a partir do envio.</div><div id="frete"></div>
- <div id="resumo"></div>
+ ${inp('cupom','Cupom de desconto (opcional)','CÓDIGO')}<button class="btn sec sm" data-a="cupom">Aplicar cupom</button><div id="resumo"></div>
  <button class="btn" data-a="pay">Gerar Pix</button></div>`
 }
 function drawFrete(){
@@ -693,8 +883,8 @@ function drawFrete(){
  const hasC=S.fretes.some(x=>x.correios);
  el.innerHTML=(hasC?'':'<p style="font-size:13px;color:var(--mute)">Digite o CEP para ver as opções de envio pelos Correios.</p>')+S.fretes.map(x=>`<div class="opt ${S.freteSel===x.id?'on':''}" data-a="fsel" data-id="${x.id}"><div><b>${x.nome}</b><small>${x.prazo}${x.correios?' a partir do envio':''} · ${x.reg}</small></div><b>${x.valor===0?'Grátis':brl(x.valor)}</b></div>`).join('')+(hasC?'<p style="font-size:12px;color:var(--mute);margin-top:6px">Valor estimado por região. A loja confirma o valor final antes do envio.</p>':'');
  const ad=$('#addr');if(ad)ad.style.display=S.freteSel==='retirada'?'none':'block';
- const fr=S.fretes.find(x=>x.id===S.freteSel),sub=subtotal();
- const r=$('#resumo');if(r)r.innerHTML=`<div style="margin-top:14px"><div class="sum"><span>Subtotal (${S.bag.length} ${S.bag.length===1?'peça':'peças'})</span><span>${brl(sub)}</span></div><div class="sum"><span>Frete</span><span>${fr?(fr.valor===0?'Grátis':brl(fr.valor)):'—'}</span></div><div class="sum tot"><span>Total</span><span>${brl(sub+(fr?fr.valor:0))}</span></div></div>`
+ const fr=S.fretes.find(x=>x.id===S.freteSel),sub=subtotal(),dsc=discount();
+ const r=$('#resumo');if(r)r.innerHTML=`<div style="margin-top:14px"><div class="sum"><span>Subtotal (${S.bag.length} ${S.bag.length===1?'peça':'peças'})</span><span>${brl(sub)}</span></div>${dsc>0?`<div class="sum"><span>Cupom ${esc(S.cupom.code)}</span><span>-${brl(dsc)}</span></div>`:''}<div class="sum"><span>Frete</span><span>${fr?(fr.valor===0?'Grátis':brl(fr.valor)):'—'}</span></div><div class="sum tot"><span>Total</span><span>${brl(sub-dsc+(fr?fr.valor:0))}</span></div></div>`
 }
 function pixView(){
  const o=S.order;if(!o)return`<div class="panel"><button class="back" data-a="home">‹ Voltar</button><p>Pedido não encontrado.</p></div>`;
@@ -713,9 +903,10 @@ function pixView(){
   <button class="btn" data-a="copy" data-code="${esc(code)}">Copiar código Pix</button>
   ${stt==='aguardando'?`<button class="btn sec" data-a="paid">Já fiz o Pix</button>`:''}
   ${wa?`<a class="btn sec" href="${wa}" target="_blank" rel="noopener">Enviar comprovante no WhatsApp</a>`:''}`}
+ if(stt==='confirmado'&&o.ship)body=shipHtml(o)+body;
  const items=o.items.map(i=>`<div class="sum"><span>${esc(i.nome)} (${esc(i.size)})</span><span>${brl(i.preco)}</span></div>`).join('');
  return `<div class="panel"><button class="back" data-a="home">‹ Catálogo</button><h2>Pedido ${esc(o.id)} <span class="st ${stt}">${stText[stt]}</span></h2>${body}
- <h3 style="margin-top:22px;font-size:15px">Resumo</h3>${items}<div class="sum"><span>Frete ${esc(o.frete.nome)}</span><span>${o.frete.valor===0?'Grátis':brl(o.frete.valor)}</span></div>
+ <h3 style="margin-top:22px;font-size:15px">Resumo</h3>${items}${o.cupom?`<div class="sum"><span>Cupom ${esc(o.cupom.code)}</span><span>-${brl(o.cupom.desc)}</span></div>`:''}<div class="sum"><span>Frete ${esc(o.frete.nome)}</span><span>${o.frete.valor===0?'Grátis':brl(o.frete.valor)}</span></div>
  <p style="font-size:13px;color:var(--mute);margin-top:8px">${ret?'Retirada na loja: Rua Dr. Penaforte Mendes, 160 - Bela Vista - SP. Disponível em até 8 dias; avisaremos por mensagem quando estiver pronta.':'Entrega para '+esc(o.cliente.nome)+' · '+esc(o.cliente.rua)+', '+esc(o.cliente.num)+' · '+esc(o.cliente.cidade)+'/'+esc(o.cliente.uf)+'. Envio em até 8 dias; o prazo dos Correios conta a partir do envio.'}</p></div>`
 }
 function drawQR(){
@@ -726,25 +917,26 @@ function drawQR(){
  const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';s.onload=go;s.onerror=()=>{const bb=$('#qrbox');if(bb)bb.innerHTML='<small style="color:var(--mute)">Use o código copia e cola abaixo.</small>'};document.head.appendChild(s)
 }
 function adminView(){
- if(!S.admin)return`<div class="panel"><button class="back" data-a="home">‹ Catálogo</button><h2>Área da loja</h2><label>PIN de acesso</label><input class="in" id="pin" type="password" inputmode="numeric" placeholder="PIN"><button class="btn" data-a="adminEnter">Entrar</button><p style="font-size:12.5px;color:var(--mute);margin-top:10px">PIN inicial: 1234. Troque em Configurações.</p></div>`;
+ if(!S.admin)return`<div class="panel"><button class="back" data-a="home">‹ Catálogo</button><h2>Área da loja</h2>${AUTHMODE?'<label>E-mail</label><input class="in" id="adm_email" type="email" autocomplete="username"><label>Senha</label><input class="in" id="adm_pw" type="password" autocomplete="current-password"><button class="btn" data-a="adminEnter">Entrar</button>':'<label>PIN de acesso</label><input class="in" id="pin" type="password" inputmode="numeric" placeholder="PIN"><button class="btn" data-a="adminEnter">Entrar</button><p style="font-size:12.5px;color:var(--mute);margin-top:10px">PIN inicial: 1234. Troque em Configurações.</p>'}</div>`;
  if(S.edit)return editView();
- const tabs=`<div class="filters" style="padding-top:0">${[['pedidos','Pedidos'],['estoque','Estoque'],['acessos','Acessos'],['carrinhos','Carrinhos'],['config','Configurações']].map(t=>`<button class="pill ${S.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>`;
+ const tabs=`<div class="filters" style="padding-top:0">${[['pedidos','Pedidos'],['estoque','Estoque'],['resumo','Resumo'],['acessos','Acessos'],['carrinhos','Carrinhos'],['clientes','Clientes'],['cupons','Cupons'],['espera','Espera'],['config','Configurações']].map(t=>`<button class="pill ${S.tab===t[0]?'on':''}" data-a="tab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>`;
  let body='';
  if(S.tab==='pedidos'){
-  const os=S.orders.filter(o=>S.ofilter==='all'||(pending(o)&&!expired(o)));
-  const pend=S.orders.filter(o=>pending(o)&&!expired(o)).length;
-  body=`<div class="tabs"><button class="pill ${S.ofilter==='pend'?'on':''}" data-a="of" data-v="pend">Pendentes (${pend})</button><button class="pill ${S.ofilter==='all'?'on':''}" data-a="of" data-v="all">Todos</button></div>`+
+  const todo=o=>(pending(o)&&!expired(o))||(o.status==='confirmado'&&!o.ship);
+  const os=S.orders.filter(o=>S.ofilter==='all'||todo(o));
+  const pend=S.orders.filter(todo).length;
+  body=`<div class="tabs"><button class="pill ${S.ofilter==='pend'?'on':''}" data-a="of" data-v="pend">A resolver (${pend})</button><button class="pill ${S.ofilter==='all'?'on':''}" data-a="of" data-v="all">Todos</button></div>`+
   (os.length?os.map(o=>{const stt=stLabel(o),c=o.cliente;
-   const wa='https://wa.me/55'+c.whats.replace(/\D/g,'').replace(/^55/,'');
+   const wa='https://wa.me/55'+c.whats.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'');
    return `<div class="ord"><h4><span>${esc(o.id)} · ${brl(o.total)}</span><span class="st ${stt}">${stText[stt]}</span></h4>
    <p style="color:var(--mute)">${when(o.createdAt)}${pending(o)&&!expired(o)?' · reserva até '+when(o.expiresAt):''}</p>
-   <p><b>${esc(c.nome)}</b> · <a href="${wa}" target="_blank" rel="noopener">${esc(c.whats)}</a></p>
+   <p><b>${esc(c.nome)}</b> · <a href="${wa}" target="_blank" rel="noopener">${esc(c.whats)}</a>${c.email?' · '+esc(c.email):''}</p>
    <p>${o.items.map(i=>esc(i.nome)+' ('+esc(i.size)+') '+brl(i.preco)).join('<br>')}</p>
-   <p>Frete: ${esc(o.frete.nome)} ${brl(o.frete.valor)}</p>
+   <p>Frete: ${esc(o.frete.nome)} ${brl(o.frete.valor)}</p>${o.cupom?'<p>Cupom: '+esc(o.cupom.code)+' (-'+brl(o.cupom.desc)+')</p>':''}
    <p style="color:var(--mute)">${o.frete.retirada?'<b>RETIRADA NA LOJA</b> (avisar a cliente quando estiver pronta)':esc(c.rua)+', '+esc(c.num)+(c.comp?' - '+esc(c.comp):'')+' · '+esc(c.bairro)+' · '+esc(c.cidade)+'/'+esc(c.uf)+' · CEP '+esc(c.cep)}</p>
    <div>${stt==='confirmado'?`<button class="btn red sm" data-a="ord" data-id="${o.id}" data-v="release">Cancelar e devolver ao estoque</button>`:
      stt==='liberado'||stt==='expirado'?`<small style="color:var(--mute)">Peças já estão disponíveis no catálogo.</small>`:
-     `<button class="btn sm" data-a="ord" data-id="${o.id}" data-v="confirm">Confirmar pagamento</button><button class="btn red sm" data-a="ord" data-id="${o.id}" data-v="release">Devolver ao estoque</button>`}</div></div>`}).join(''):'<p style="color:var(--mute);padding:14px 0">Nenhum pedido por aqui.</p>');
+     `<button class="btn sm" data-a="ord" data-id="${o.id}" data-v="confirm">Confirmar pagamento</button><button class="btn red sm" data-a="ord" data-id="${o.id}" data-v="release">Devolver ao estoque</button>`}</div>${shipBlock(o,stt)}${msgBtns(o)}</div>`}).join(''):'<p style="color:var(--mute);padding:14px 0">Nenhum pedido por aqui.</p>');
  }
  if(S.tab==='estoque'){
   const q=S.stock.toLowerCase();
@@ -757,6 +949,10 @@ function adminView(){
  }
  if(S.tab==='acessos')body=statsView();
  if(S.tab==='carrinhos')body=leadsView();
+ if(S.tab==='clientes')body=clientesView();
+ if(S.tab==='resumo')body=resumoView();
+ if(S.tab==='cupons')body=cuponsView();
+ if(S.tab==='espera')body=esperaView();
  if(S.tab==='config'){
   const c=S.cfg,f=(id,l,v,h='')=>`<label>${l}</label><input class="in" id="c_${id}" value="${esc(v)}">${h?`<small style="color:var(--mute)">${h}</small>`:''}`;
   body=`${c.pixKey?'':'<div class="warn">Cadastre sua chave Pix para liberar as compras.</div>'}
@@ -766,7 +962,7 @@ function adminView(){
   ${f('paidHours','Horas de reserva após "Já fiz o Pix"',c.paidHours,'Tempo que você tem para conferir o pagamento')}
   <label style="display:flex;gap:8px;align-items:center;margin-top:16px"><input type="checkbox" id="c_bf" ${c.bf?'checked':''}> <b>Ativar layout Black Friday</b></label>
   <label>Black Friday termina em (opcional)</label><input class="in" id="c_bfFim" type="datetime-local" value="${esc(c.bfFim||'')}"><small style="color:var(--mute)">Se preencher, aparece um contador regressivo e, ao chegar a hora, o site volta sozinho ao layout normal.</small>
-  ${f('freteGratisQtd','Frete PAC grátis a partir de quantas peças (0 = desligado)',c.freteGratisQtd,'Padrão: 3 peças. O frete grátis vale só para o PAC; o SEDEX continua pago pela cliente.')}${f('freteGratisMin','Valor mínimo da compra para o frete grátis (R$, 0 = sem mínimo)',c.freteGratisMin,'Use se o PAC de 3 peças baratas pesar no seu bolso. Ex.: 200')}${f('pin','PIN da área da loja',c.pin)}
+  ${f('freteGratisQtd','Frete PAC grátis a partir de quantas peças (0 = desligado)',c.freteGratisQtd,'Padrão: 3 peças. O frete grátis vale só para o PAC; o SEDEX continua pago pela cliente.')}${f('freteGratisMin','Valor mínimo da compra para o frete grátis (R$, 0 = sem mínimo)',c.freteGratisMin,'Use se o PAC de 3 peças baratas pesar no seu bolso. Ex.: 200')}${AUTHMODE?'':f('pin','PIN da área da loja',c.pin)}${f('notifyEmail','E-mail para aviso de pedido novo (opcional)',c.notifyEmail||'','Você recebe um e-mail a cada pedido e a cada aviso de pagamento. Na primeira vez, o serviço FormSubmit manda um e-mail para você ativar.')}${f('cmbKey','Avisos no WhatsApp via CallMeBot (opcional)',c.cmbKey||'','Cada celular que vai receber precisa ativar o CallMeBot (salve +34 644 51 95 23 e mande: I allow callmebot to send me messages) e receberá uma chave. Aqui, escreva um por vez no formato DDDnúmero:chave, separados por vírgula. Ex.: 11999998888:123456, 11988887777:654321. Se for só o número do campo WhatsApp da loja, basta a chave. Serviço gratuito e não oficial; as chaves ficam visíveis no código do site.')}
   <button class="btn" data-a="savecfg">Salvar configurações</button>`}
  return `<div class="panel" style="max-width:760px"><button class="back" data-a="home">‹ Catálogo</button><h2>Área da loja</h2>${tabs}${body}<button class="btn sec" data-a="adminExit">Sair</button></div>`
 }
@@ -781,11 +977,12 @@ function render(){
  if(S.view==='checkout')drawFrete();
  if(S.view==='pix')drawQR();
  window.scrollTo(0,S.view==='shop'||S.view==='admin'?y:0);
- if(S.view==='admin'&&fo==='stk'){const el=$('#stk');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}}
+ if(S.view==='admin'&&(fo==='stk'||fo==='cq')){const el=$('#'+fo);if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length)}}
 }
 function go(v){S.view=v;if(v!=='prod'&&location.hash){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}render();window.scrollTo(0,0)}
-function openProd(id){try{history.pushState(null,'','#p'+id)}catch(e){}S.pid=id;S.view='prod';render();window.scrollTo(0,0)}
-function routeFromHash(){const m=(location.hash||'').match(/^#p(\d+)$/);if(m&&P(+m[1])&&!P(+m[1]).hidden){S.pid=+m[1];S.view='prod'}else if(S.view==='prod')S.view='shop'}
+function openProd(id){trackView(id);try{history.pushState(null,'','#p'+id)}catch(e){}S.pid=id;S.view='prod';render();window.scrollTo(0,0)}
+function routeOrder(id){loadOrder(id).then(o=>{if(o){S.order=o;S.view='pix';render();window.scrollTo(0,0)}})}
+function routeFromHash(){const mo=(location.hash||'').match(/^#o([A-Z0-9]{6,20})$/);if(mo){routeOrder(mo[1]);return}const m=(location.hash||'').match(/^#p(\d+)$/);if(m&&P(+m[1])&&!P(+m[1]).hidden){S.pid=+m[1];S.view='prod'}else if(S.view==='prod')S.view='shop'}
 window.addEventListener('hashchange',()=>{routeFromHash();render();window.scrollTo(0,0)});
 function copyLink(id){const u=shareUrl(id);if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(()=>toast('Link copiado.')).catch(()=>toast(u));else toast(u)}
 
@@ -802,9 +999,9 @@ const A={
  pay:()=>createOrder(),copy:d=>copyText(d.code),paid:()=>informPaid(),
  openOrder:()=>go('pix'),
  adminLogin:()=>{go('admin')},
- adminEnter:async()=>{const v=($('#pin')||{}).value;if(v===S.cfg.pin){S.admin=true;lset('nocount','1');await loadOrders();render()}else toast('PIN incorreto.')},
- adminExit:()=>{S.admin=false;go('shop')},
- tab:async d=>{S.tab=d.v;if(d.v==='pedidos')await loadOrders();if(d.v==='acessos'){S.stats=null;render();await loadStats()}if(d.v==='carrinhos'){S.leads=null;render();await loadHolds();await loadLeads()}render()},lf:d=>{S.lfilter=d.v;render()},lcont:async d=>{await markLead('contatado',d.sid);await loadLeads();render()},statsr:async()=>{S.stats=null;render();await loadStats();render()},of:d=>{S.ofilter=d.v;render()},
+ adminEnter:async()=>{if(AUTHMODE){try{await authSignIn((($('#adm_email')||{}).value||'').trim(),($('#adm_pw')||{}).value||'')}catch(e){return toast('E-mail ou senha incorretos.')}S.admin=true;lset('nocount','1');await loadOrders();render();return}const v=($('#pin')||{}).value;if(v===S.cfg.pin){S.admin=true;lset('nocount','1');await loadOrders();render()}else toast('PIN incorreto.')},
+ adminExit:()=>{S.admin=false;S.auth=null;go('shop')},
+ tab:async d=>{S.tab=d.v;if(d.v==='pedidos')await loadOrders();if(d.v==='acessos'){S.stats=null;render();await loadStats()}if(d.v==='resumo'){S.pv=null;render();await loadResumo()}if(d.v==='cupons'){S.cup=null;render();S.cup=toObj(await fbGet('cup'))}if(d.v==='espera'){S.wl=null;render();await loadHolds();S.wl=toObj(await fbGet('wl'))}if(d.v==='clientes'){S.orders=null;S.leads=null;render();await loadOrders();await loadLeads()}if(d.v==='carrinhos'){S.leads=null;render();await loadHolds();await loadLeads()}render()},lf:d=>{S.lfilter=d.v;render()},lcont:async d=>{await markLead('contatado',d.sid);await loadLeads();render()},ship:d=>adminShip(d.id,d.tipo),cupom:()=>applyCoupon(),wl:d=>joinWl(+d.pid),wlrm:async d=>{await fbDel('wl/'+d.pid+'/'+d.w);S.wl=toObj(await fbGet('wl'));render()},cadd:()=>addCoupon(),ctog:d=>toggleCoupon(+d.i),cdel:d=>delCoupon(+d.i),resr:async()=>{S.pv=null;render();await loadResumo();render()},copycode:d=>{if(navigator.clipboard)navigator.clipboard.writeText(d.code).then(()=>toast('Código copiado.')).catch(()=>toast(d.code));else toast(d.code)},csv:()=>dlCsv(),copyemails:()=>copyEmails(),statsr:async()=>{S.stats=null;render();await loadStats();render()},of:d=>{S.ofilter=d.v;render()},
  acc:d=>{S.acc[d.v]=!S.acc[d.v];render()},info:d=>{S.acc[d.v]=true;if(S.view!=='shop')go('shop');else render();setTimeout(()=>{const e=$('#sec_'+d.v);if(e)e.scrollIntoView({behavior:'smooth',block:'start'})},30)},
  open:d=>openProd(+d.pid),share:d=>{window.open(waShare(P(+d.pid)),'_blank')},copylink:d=>copyLink(+d.pid),
  newp:()=>{S.edit={id:null,img:null};render()},editp:d=>{S.edit={id:+d.pid,img:null};render()},editx:()=>{S.edit=null;render()},savep:()=>saveEdit(),delp:()=>deleteExtra(),
@@ -817,7 +1014,8 @@ document.addEventListener('input',e=>{
  const t=e.target;
  if(t.dataset&&t.dataset.f){if(t.dataset.f==='cep'){let v=t.value.replace(/\D/g,'').slice(0,8);t.value=v.length>5?v.slice(0,5)+'-'+v.slice(5):v;onCep(v)}else S.form[t.dataset.f]=t.dataset.f==='uf'?t.value.toUpperCase():t.value}
  if(t.id==='stk'){S.stock=t.value;render()}
- if(S.view==='checkout'&&t.dataset&&(t.dataset.f==='nome'||t.dataset.f==='whats'))leadDebounce();
+ if(t.id==='cq'){S.cq=t.value;render()}
+ if(S.view==='checkout'&&t.dataset&&(t.dataset.f==='nome'||t.dataset.f==='whats'||t.dataset.f==='email'))leadDebounce();
 });
 
 /* ---------- relógio e atualização ---------- */
@@ -827,6 +1025,7 @@ document.querySelectorAll('.bfn').forEach(el=>{el.textContent=dhms(+el.dataset.u
  document.querySelectorAll('.cd').forEach(el=>{const u=+el.dataset.until;el.textContent=mmss(u-Date.now());if(u-Date.now()<=0&&!el.dataset.done){el.dataset.done=1;refresh()}})
 },1000);
 async function refresh(){
+ if(S.auth&&Date.now()>S.auth.exp-600000)await authRefresh();
  const before=JSON.stringify(S.holds)+JSON.stringify(CAT);await loadHolds();
  if(!S.edit){const c=await sget('catalog',true);if(c&&JSON.stringify(normCat(c))!==JSON.stringify(CAT)){CAT=normCat(c);await loadCatImgs();applyCatalog()}}
  if(S.view==='pix'&&S.order){const o=await loadOrder(S.order.id);if(o&&JSON.stringify(o)!==JSON.stringify(S.order)){S.order=o;return render()}}
@@ -840,16 +1039,16 @@ window.addEventListener('error',e=>{const a=$('#app');if(a&&!a.innerHTML.trim())
 (async function init(){
  S.sid='tmp'+Math.random().toString(36).slice(2,8);
  routeFromHash();render();
- try{await tmo(window.storage.set('probe','1',true));await tmo(window.storage.set('probe','1',false))}catch(e){window.storage=makeMem();S.demo=true;render()}
+ try{await tmo(window.storage.set('stat_probe','1',true));await tmo(window.storage.set('probe','1',false))}catch(e){window.storage=makeMem();S.demo=true;render()}
  let sid=await sget('sid',false);if(!sid){sid='c'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);await sset('sid',sid,false)}
  S.sid=sid;
  const c=await sget('config',true);if(c)S.cfg={...DEF,...c};
  CAT=normCat(await sget('catalog',true));await loadCatImgs();applyCatalog();routeFromHash();
  S.bag=(await sget('bag',false))||[];
  S.bag=S.bag.filter(b=>P(b.pid)&&P(b.pid).sizes.includes(b.size));
- trackVisit();
+ trackVisit();if(S.view==='prod')trackView(S.pid);
  await loadHolds();
- const lo=await sget('lastOrder',false);if(lo){S.lastOrder=lo;S.order=await loadOrder(lo)}
+ const lo=await sget('lastOrder',false);if(lo&&!/^#o/.test(location.hash)){S.lastOrder=lo;S.order=await loadOrder(lo)}
  render()
 })();
 </script>
